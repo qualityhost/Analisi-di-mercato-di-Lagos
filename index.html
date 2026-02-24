@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analisi Mercato Turistico - Lagos, Portogallo 2024</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f9fafb; /* gray-50 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .nav-active {
+            background-color: #e0f2fe;
+            color: #0284c7;
+            font-weight: 600;
+        }
+        .sidebar {
+            transition: transform 0.3s ease-in-out;
+            z-index: 40;
+        }
+        @media (max-width: 1023px) {
+            .sidebar {
+                transform: translateX(-100%);
+                position: fixed;
+                height: 100vh;
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+        }
+        /* Custom Utility Classes for smooth transitions */
+        .section-content { display: none; animation: fadeIn 0.4s ease-in; }
+        .section-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Overlay for mobile sidebar */
+        .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 30; }
+        .overlay.active { display: block; }
+    </style>
+    <!-- Chosen Palette: Coastal Calm (BG: gray-50, Text: gray-800, Accent: sky-600, Cards: white) -->
+    <!-- Application Structure Plan: L'app è strutturata come un cruscotto interattivo con navigazione laterale (a scomparsa su mobile). Le sezioni sono: 'Cruscotto' (KPI principali e stagionalità), 'Analisi di Mercato' (flussi e offerta), 'Analisi Competitiva' (prezzi e occupazione interattivi per tipologia, SWOT), 'Domanda e Trend' (driver e calendario), 'Strategia' (modelli, target, differenziazione) e 'Piano d'Azione'. Questa struttura a schede tematiche è stata scelta per permettere all'investitore di navigare rapidamente tra i diversi livelli di analisi (dal macro al micro) e di interagire con i dati (es. filtrare per tipologia di immobile), rendendo l'esplorazione più efficiente e mirata rispetto a un report lineare. -->
+    <!-- Visualization & Content Choices:
+    - KPI (Cruscotto): Goal: Informare. Method: Cards HTML/Tailwind. Interaction: None. Justification: Overview rapido.
+    - Stagionalità (Cruscotto): Goal: Mostrare trend. Method: Line Chart (Chart.js). Interaction: Hover. Justification: Immediata visualizzazione picchi/valli.
+    - Provenienza Turisti (Mercato): Goal: Proporzioni. Method: Doughnut Chart (Chart.js). Interaction: Hover. Justification: Chiara divisione Italia/Estero.
+    - Offerta Ricettiva (Mercato): Goal: Confrontare. Method: Bar Chart (Chart.js). Interaction: Hover. Justification: Mostra quota di mercato extra-alberghiero.
+    - Prezzi & Occupazione (Competitiva): Goal: Confrontare/Analizzare. Method: 2 Bar Charts (Chart.js). Interaction: Dropdown select ('propertyTypeSelector') che aggiorna dinamicamente entrambi i grafici. Justification: Consente all'investitore di analizzare redditività e pressione competitiva per la tipologia di immobile specifica di suo interesse.
+    - SWOT, Driver, Strategia, Piano d'Azione: Goal: Organizzare/Informare. Method: Liste e card HTML/Tailwind. Interaction: None. Justification: Contenuti testuali e strategici resi chiari e leggibili.
+    - Calendario (Domanda): Goal: Informare. Method: Tabella HTML/Tailwind. Interaction: None. Justification: Fornisce date azionabili.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="text-gray-800 flex h-screen overflow-hidden">
+
+    <!-- Mobile Header & Hamburger -->
+    <div class="lg:hidden fixed top-0 w-full bg-white shadow-sm z-20 px-4 py-3 flex items-center justify-between">
+        <div class="font-bold text-lg text-sky-700">Lagos Invest 2024</div>
+        <button id="mobileMenuBtn" class="text-gray-600 focus:outline-none text-2xl">☰</button>
+    </div>
+
+    <!-- Mobile Overlay -->
+    <div id="sidebarOverlay" class="overlay lg:hidden"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar w-64 bg-white shadow-lg flex-shrink-0 flex flex-col pt-16 lg:pt-0 h-full overflow-y-auto">
+        <div class="p-6 hidden lg:block">
+            <h1 class="text-2xl font-bold text-sky-700 tracking-tight">Lagos Invest<span class="text-amber-500">.</span></h1>
+            <p class="text-xs text-gray-400 mt-1">Market Analysis 2024</p>
+        </div>
+        <nav class="flex-1 px-4 space-y-2 mt-4">
+            <button onclick="switchTab('cruscotto')" id="nav-cruscotto" class="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100 nav-active">
+                📊 Cruscotto
+            </button>
+            <button onclick="switchTab('mercato')" id="nav-mercato" class="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100 text-gray-600">
+                🌍 Analisi di Mercato
+            </button>
+            <button onclick="switchTab('competitiva')" id="nav-competitiva" class="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100 text-gray-600">
+                🏢 Analisi Competitiva
+            </button>
+            <button onclick="switchTab('domanda')" id="nav-domanda" class="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100 text-gray-600">
+                📈 Domanda e Trend
+            </button>
+            <button onclick="switchTab('strategia')" id="nav-strategia" class="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100 text-gray-600">
+                ♟️ Strategia
+            </button>
+            <button onclick="switchTab('azione')" id="nav-azione" class="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100 text-gray-600">
+                🚀 Piano d'Azione
+            </button>
+        </nav>
+        <div class="p-4 border-t border-gray-100 text-xs text-center text-gray-400">
+            Dati aggiornati a Q4 2024
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 overflow-y-auto p-4 pt-20 lg:pt-8 md:p-8 w-full">
+        
+        <!-- ================= SECTION: CRUSCOTTO ================= -->
+        <div id="cruscotto" class="section-content active max-w-5xl mx-auto">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-gray-800">Cruscotto Investitore</h2>
+                <p class="text-gray-500 mt-2">Panoramica immediata delle performance del mercato turistico di Lagos.</p>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <p class="text-xs text-gray-500 font-semibold uppercase">Occupazione Media Annua</p>
+                    <p class="text-3xl font-bold text-sky-600 mt-2">68%</p>
+                    <p class="text-xs text-green-500 mt-2">▲ 4% vs 2023</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <p class="text-xs text-gray-500 font-semibold uppercase">ADR (Prezzo Medio T2)</p>
+                    <p class="text-3xl font-bold text-sky-600 mt-2">€145</p>
+                    <p class="text-xs text-gray-400 mt-2">Picco estivo: €280+</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <p class="text-xs text-gray-500 font-semibold uppercase">Yield Lordo Stimato</p>
+                    <p class="text-3xl font-bold text-amber-500 mt-2">6% - 8%</p>
+                    <p class="text-xs text-gray-400 mt-2">Affitto breve turistico</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <p class="text-xs text-gray-500 font-semibold uppercase">Mercato N.1</p>
+                    <p class="text-3xl font-bold text-gray-800 mt-2">UK 🇬🇧</p>
+                    <p class="text-xs text-gray-400 mt-2">35% del volume totale</p>
+                </div>
+            </div>
+
+            <!-- Seasonality Chart -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                <h3 class="font-bold text-lg mb-4 text-gray-800">Andamento Stagionale: Arrivi vs Occupazione</h3>
+                <p class="text-sm text-gray-500 mb-6">Lagos presenta una forte stagionalità balneare (Luglio-Agosto), con un'interessante "shoulder season" per golf e surf in primavera/autunno.</p>
+                <div class="chart-container">
+                    <canvas id="seasonalityChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SECTION: MERCATO ================= -->
+        <div id="mercato" class="section-content max-w-5xl mx-auto">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-gray-800">Analisi di Mercato</h2>
+                <p class="text-gray-500 mt-2">Da dove provengono i turisti e come è distribuita l'offerta ricettiva a Lagos.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <!-- Origins Chart -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h3 class="font-bold text-lg mb-4 text-gray-800">Provenienza Turisti</h3>
+                    <p class="text-sm text-gray-500 mb-4">Il mercato britannico domina, ma crescono i mercati nordamericani ad alto spendente.</p>
+                    <div class="chart-container" style="height: 300px;">
+                        <canvas id="originsChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Supply Chart -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h3 class="font-bold text-lg mb-4 text-gray-800">Composizione Offerta Ricettiva</h3>
+                    <p class="text-sm text-gray-500 mb-4">L'extra-alberghiero (Alojamento Local) costituisce la spina dorsale dell'ospitalità locale.</p>
+                    <div class="chart-container" style="height: 300px;">
+                        <canvas id="supplyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-sky-50 p-6 rounded-xl border border-sky-100">
+                <h3 class="font-bold text-sky-800 mb-2">💡 Insight per l'investitore</h3>
+                <p class="text-sky-700 text-sm">
+                    L'alta penetrazione dell'Alojamento Local (AL) significa che il mercato è maturo e i turisti sono abituati a questa formula. Tuttavia, richiede una forte differenziazione (design, servizi, recensioni) per emergere su piazze affollate come Airbnb. Attenzione alle zone di restrizione per nuove licenze AL nel centro storico.
+                </p>
+            </div>
+        </div>
+
+        <!-- ================= SECTION: COMPETITIVA ================= -->
+        <div id="competitiva" class="section-content max-w-5xl mx-auto">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-gray-800">Analisi Competitiva per Tipologia</h2>
+                <p class="text-gray-500 mt-2">Seleziona la tipologia di immobile per visualizzare le stime di prezzo e occupazione nelle diverse stagioni.</p>
+            </div>
+
+            <!-- Interactive Selector -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-8">
+                <div class="flex flex-col sm:flex-row items-center justify-between mb-6">
+                    <h3 class="font-bold text-lg text-gray-800">Simulatore Redditività</h3>
+                    <select id="propertyTypeSelector" class="mt-4 sm:mt-0 bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-sky-500 focus:border-sky-500 block p-2.5 font-medium">
+                        <option value="room">Affittacamere (Stanza Privata)</option>
+                        <option value="t1" selected>Bilocale (T1)</option>
+                        <option value="t2">Trilocale (T2)</option>
+                        <option value="t3">Quadrilocale (T3)</option>
+                        <option value="villa">Villa con Piscina</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Price Chart -->
+                    <div>
+                        <h4 class="text-center text-sm font-semibold text-gray-500 uppercase mb-2">ADR Medio Stimato (€ / Notte)</h4>
+                        <div class="chart-container" style="height: 250px;">
+                            <canvas id="dynamicPriceChart"></canvas>
+                        </div>
+                    </div>
+                    <!-- Occupancy Chart -->
+                    <div>
+                        <h4 class="text-center text-sm font-semibold text-gray-500 uppercase mb-2">Occupazione Media Stimata (%)</h4>
+                        <div class="chart-container" style="height: 250px;">
+                            <canvas id="dynamicOccChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SWOT Analysis -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-6 rounded-xl border-t-4 border-green-500 shadow-sm">
+                    <h3 class="font-bold text-gray-800 mb-3 flex items-center">💪 Punti di Forza (Competitor Top)</h3>
+                    <ul class="text-sm text-gray-600 space-y-2 list-disc pl-5">
+                        <li>Location premium (vista oceano o centro storico a piedi).</li>
+                        <li>Design curato "Coastal Modern" (legno, bianco, texture naturali).</li>
+                        <li>Spazi esterni privati (balconi attrezzati, terrazze).</li>
+                    </ul>
+                </div>
+                <div class="bg-white p-6 rounded-xl border-t-4 border-red-500 shadow-sm">
+                    <h3 class="font-bold text-gray-800 mb-3 flex items-center">⚠️ Punti di Debolezza Comuni</h3>
+                    <ul class="text-sm text-gray-600 space-y-2 list-disc pl-5">
+                        <li>Assenza di riscaldamento adeguato (penalizza i mesi invernali).</li>
+                        <li>Connessioni internet lente (allontana gli smart worker).</li>
+                        <li>Mancanza di parcheggio (criticità grave in estate).</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SECTION: DOMANDA ================= -->
+        <div id="domanda" class="section-content max-w-5xl mx-auto">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-gray-800">Domanda e Trend</h2>
+                <p class="text-gray-500 mt-2">Cosa cercano i turisti e quando è il momento migliore per massimizzare i profitti.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white p-5 rounded-xl shadow-sm text-center border border-gray-100">
+                    <div class="text-3xl mb-2">🏄</div>
+                    <h3 class="font-bold text-gray-800">Esperienze & Surf</h3>
+                    <p class="text-sm text-gray-500 mt-2">Forte destagionalizzazione in autunno grazie alle condizioni ottimali per surf e sport acquatici.</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm text-center border border-gray-100">
+                    <div class="text-3xl mb-2">💻</div>
+                    <h3 class="font-bold text-gray-800">Smart Working</h3>
+                    <p class="text-sm text-gray-500 mt-2">Nomadi digitali europei cercano affitti mensili (Mid-term) da Novembre a Marzo.</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm text-center border border-gray-100">
+                    <div class="text-3xl mb-2">🍷</div>
+                    <h3 class="font-bold text-gray-800">Enogastronomia & Golf</h3>
+                    <p class="text-sm text-gray-500 mt-2">Turisti altospendenti (UK/USA) in primavera, interessati a resort e ville esclusive.</p>
+                </div>
+            </div>
+
+            <!-- Booking Channels & Calendar -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h3 class="font-bold text-lg mb-4 text-gray-800">Canali di Prenotazione</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between text-sm mb-1"><span>Booking.com (Brevi/Coppie)</span><span class="font-bold">45%</span></div>
+                            <div class="w-full bg-gray-200 rounded-full h-2"><div class="bg-sky-600 h-2 rounded-full" style="width: 45%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm mb-1"><span>Airbnb (Famiglie/Esperienze)</span><span class="font-bold">35%</span></div>
+                            <div class="w-full bg-gray-200 rounded-full h-2"><div class="bg-rose-500 h-2 rounded-full" style="width: 35%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm mb-1"><span>VRBO (Mercato USA/UK)</span><span class="font-bold">12%</span></div>
+                            <div class="w-full bg-gray-200 rounded-full h-2"><div class="bg-blue-800 h-2 rounded-full" style="width: 12%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm mb-1"><span>Diretto / Altro</span><span class="font-bold">8%</span></div>
+                            <div class="w-full bg-gray-200 rounded-full h-2"><div class="bg-emerald-500 h-2 rounded-full" style="width: 8%"></div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h3 class="font-bold text-lg mb-4 text-gray-800">📅 Calendario Opportunità 2025</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <tbody>
+                                <tr class="border-b border-gray-100">
+                                    <td class="py-3 font-semibold text-gray-800 w-24">Aprile</td>
+                                    <td class="py-3">Pasqua. Primo test stress per i prezzi medi.</td>
+                                </tr>
+                                <tr class="border-b border-gray-100">
+                                    <td class="py-3 font-semibold text-gray-800">Giugno</td>
+                                    <td class="py-3">Festività "Santos Populares". Inizio altissima stagione.</td>
+                                </tr>
+                                <tr class="border-b border-gray-100 bg-red-50">
+                                    <td class="py-3 font-semibold text-red-800 px-2 rounded-l">Lug-Ago</td>
+                                    <td class="py-3 text-red-700 px-2 rounded-r">Picco massimo. Richiedere soggiorni minimi (5-7 notti).</td>
+                                </tr>
+                                <tr class="border-b border-gray-100">
+                                    <td class="py-3 font-semibold text-gray-800">Set-Ott</td>
+                                    <td class="py-3">Golf & Surf season. Altissima redditività / bassa usura.</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-3 font-semibold text-gray-800">Nov-Mar</td>
+                                    <td class="py-3">Inverno. Convertire su affitti mensili (Mid-Term) per smart workers.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SECTION: STRATEGIA ================= -->
+        <div id="strategia" class="section-content max-w-5xl mx-auto">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-gray-800">Analisi Strategica</h2>
+                <p class="text-gray-500 mt-2">Modelli di investimento a confronto e identificazione del target profittevole.</p>
+            </div>
+
+            <h3 class="font-bold text-xl text-gray-800 mb-4">I 3 Modelli di Ingresso</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <h4 class="font-bold text-sky-700 text-lg mb-2">1. Compravendita (Buy-to-Let)</h4>
+                    <p class="text-sm text-gray-600 mb-4">Acquisto di un immobile da mettere a reddito. Richiede capitali elevati ma offre asset fisico e rivalutazione.</p>
+                    <ul class="text-xs text-gray-500 space-y-1">
+                        <li>• Capitale: Alto (€300k+)</li>
+                        <li>• ROI annuo stimato: 5-7%</li>
+                        <li>• Rischio: Basso</li>
+                    </ul>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <h4 class="font-bold text-amber-600 text-lg mb-2">2. Subaffitto (Rent-to-Rent)</h4>
+                    <p class="text-sm text-gray-600 mb-4">Affitto a lungo termine con permesso di subaffitto breve. Ottimo per scalare rapidamente.</p>
+                    <ul class="text-xs text-gray-500 space-y-1">
+                        <li>• Capitale: Basso (€10k-20k)</li>
+                        <li>• ROI su capitale: 30%+</li>
+                        <li>• Rischio: Medio/Alto (contratti)</li>
+                    </ul>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <h4 class="font-bold text-emerald-600 text-lg mb-2">3. Property Management</h4>
+                    <p class="text-sm text-gray-600 mb-4">Gestione per conto terzi (fee su prenotazioni). Zero rischio immobiliare, focus su operazioni.</p>
+                    <ul class="text-xs text-gray-500 space-y-1">
+                        <li>• Capitale: Minimo</li>
+                        <li>• Margine: 15-25% su revenue</li>
+                        <li>• Rischio: Nullo</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 text-white p-8 rounded-xl shadow-lg">
+                <h3 class="font-bold text-xl mb-4 text-sky-400">Target & Posizionamento Consigliato</h3>
+                <div class="space-y-4">
+                    <p class="text-sm text-gray-300">
+                        <strong class="text-white">Il Target Ibrido:</strong> La strategia più resiliente a Lagos è puntare su un "T2 (Trilocale) o T3 Premium". Questo permette di ospitare <strong>Famiglie altospendenti in Estate</strong> (che cercano cucine, lavatrici, spazi) e <strong>Smart Workers/Nomadi in Inverno</strong> (che necessitano di camere separate per ufficio, internet veloce e comfort).
+                    </p>
+                    <p class="text-sm text-gray-300">
+                        <strong class="text-white">Fattori Differenzianti Essenziali:</strong>
+                        <br>1. Spazio di lavoro dedicato ergonomico (sedia/scrivania vera, non un tavolo da pranzo).
+                        <br>2. Aria condizionata in ogni stanza (per riscaldare in inverno).
+                        <br>3. Self check-in via smart lock (preferito dal 70% dei viaggiatori moderni).
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SECTION: PIANO AZIONE ================= -->
+        <div id="azione" class="section-content max-w-5xl mx-auto">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-gray-800">Piano d'Azione Pratico</h2>
+                <p class="text-gray-500 mt-2">Le 4 mosse chiave per avviare il tuo investimento a Lagos.</p>
+            </div>
+
+            <div class="space-y-6">
+                <div class="flex">
+                    <div class="flex-shrink-0 mr-4">
+                        <div class="flex items-center justify-center w-10 h-10 rounded-full bg-sky-100 text-sky-600 font-bold text-lg">1</div>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex-1">
+                        <h3 class="font-bold text-gray-800 text-lg">Verifica Licenze e Regolamentazioni</h3>
+                        <p class="text-sm text-gray-600 mt-2">Prima di cercare casa o firmare contratti di affitto (per rent-to-rent), verifica presso la Câmara Municipal de Lagos la mappa aggiornata delle zone di contenimento per le licenze Alojamento Local (AL). Non comprare/affittare dove non puoi ottenere la licenza.</p>
+                    </div>
+                </div>
+
+                <div class="flex">
+                    <div class="flex-shrink-0 mr-4">
+                        <div class="flex items-center justify-center w-10 h-10 rounded-full bg-sky-100 text-sky-600 font-bold text-lg">2</div>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex-1">
+                        <h3 class="font-bold text-gray-800 text-lg">Selezione Immobile (T2 Parcheggio-Dotato)</h3>
+                        <p class="text-sm text-gray-600 mt-2">Concentrati sulla ricerca di Trilocali (T2) con balcone/terrazza e, tassativamente, <strong>posto auto privato</strong>. Il parcheggio è la criticità n.1 a Lagos in estate e giustifica un premium price del 10-15% a notte. Cerca in zone a 10-15 min a piedi dal centro per evitare il caos notturno.</p>
+                    </div>
+                </div>
+
+                <div class="flex">
+                    <div class="flex-shrink-0 mr-4">
+                        <div class="flex items-center justify-center w-10 h-10 rounded-full bg-sky-100 text-sky-600 font-bold text-lg">3</div>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex-1">
+                        <h3 class="font-bold text-gray-800 text-lg">Allestimento "Winter-Proof"</h3>
+                        <p class="text-sm text-gray-600 mt-2">Non arredare solo per l'estate. Investi in deumidificatori, ottimi infissi, pompe di calore efficaci e piumini di qualità. Fai foto specifiche per l'inverno (es. scrivania con laptop vista mare, tisana calda) da usare negli annunci tra Novembre e Marzo.</p>
+                    </div>
+                </div>
+
+                <div class="flex">
+                    <div class="flex-shrink-0 mr-4">
+                        <div class="flex items-center justify-center w-10 h-10 rounded-full bg-sky-100 text-sky-600 font-bold text-lg">4</div>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex-1">
+                        <h3 class="font-bold text-gray-800 text-lg">Lancio Omnichannel Dinamico</h3>
+                        <p class="text-sm text-gray-600 mt-2">Lancia la struttura simultaneamente su Airbnb, Booking.com e VRBO tramite un Channel Manager. Usa un software di <strong>Dynamic Pricing</strong> (es. PriceLabs) impostando regole severe: soggiorni minimi lunghi in agosto, e sconti aggressivi last-minute a gennaio.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-12 text-center text-sm text-gray-400">
+                Analisi conclusa. Naviga tramite il menu laterale per rivedere i dati.
+            </div>
+        </div>
+
+    </main>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- Navigation Logic ---
+        function switchTab(tabId) {
+            // Hide all sections
+            document.querySelectorAll('.section-content').forEach(el => {
+                el.classList.remove('active');
+            });
+            // Show target section
+            document.getElementById(tabId).classList.add('active');
+
+            // Update sidebar styles
+            document.querySelectorAll('aside nav button').forEach(btn => {
+                btn.classList.remove('nav-active');
+                btn.classList.replace('text-sky-700', 'text-gray-600');
+            });
+            const activeBtn = document.getElementById(`nav-${tabId}`);
+            activeBtn.classList.add('nav-active');
+            activeBtn.classList.replace('text-gray-600', 'text-sky-700');
+
+            // Close mobile sidebar
+            document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+
+            // Trigger Charts rendering if they are in the active tab
+            renderChartsForTab(tabId);
+        }
+
+        // Mobile Menu Toggle
+        document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.add('open');
+            document.getElementById('sidebarOverlay').classList.add('active');
+        });
+        document.getElementById('sidebarOverlay').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+        });
+
+        // --- Chart.js Data & Logic ---
+        
+        // Global variables to hold chart instances (for destroying before re-render)
+        let chartInstances = {};
+
+        const chartColors = {
+            primary: '#0284c7', // sky-600
+            secondary: '#f59e0b', // amber-500
+            tertiary: '#10b981', // emerald-500
+            bgLight: '#e0f2fe',
+            gray: '#cbd5e1'
+        };
+
+        // Data Store
+        const appData = {
+            seasonality: {
+                labels: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'],
+                arrivals: [12000, 15000, 22000, 35000, 48000, 65000, 90000, 98000, 70000, 45000, 18000, 20000],
+                occupancy: [30, 35, 45, 60, 70, 80, 95, 98, 85, 65, 40, 45]
+            },
+            origins: {
+                labels: ['Regno Unito', 'Portogallo', 'Germania', 'Nord America', 'Francia', 'Altri'],
+                data: [35, 20, 15, 12, 8, 10]
+            },
+            supply: {
+                labels: ['Alojamento Local (Case/B&B)', 'Hotel (1-5 Stelle)', 'Resort/Villaggi', 'Campeggi/Ostelli'],
+                data: [62, 25, 8, 5]
+            },
+            competitive: {
+                'room':  { price: [45, 55, 90, 60], occ: [25, 45, 80, 40] },
+                't1':    { price: [70, 95, 160, 105], occ: [40, 65, 95, 60] },
+                't2':    { price: [95, 130, 240, 140], occ: [45, 70, 98, 65] },
+                't3':    { price: [140, 190, 350, 210], occ: [35, 60, 90, 55] },
+                'villa': { price: [250, 380, 750, 400], occ: [20, 50, 95, 50] }
+            }
+        };
+
+        const seasonsLabels = ['Inverno (Nov-Feb)', 'Primavera (Mar-Mag)', 'Estate (Giu-Set)', 'Autunno (Ott)'];
+
+        function createChart(ctxId, config) {
+            const ctx = document.getElementById(ctxId);
+            if (!ctx) return;
+            if (chartInstances[ctxId]) {
+                chartInstances[ctxId].destroy();
+            }
+            chartInstances[ctxId] = new Chart(ctx, config);
+        }
+
+        function renderChartsForTab(tabId) {
+            Chart.defaults.font.family = "'Inter', sans-serif";
+            Chart.defaults.color = '#64748b';
+
+            if (tabId === 'cruscotto') {
+                createChart('seasonalityChart', {
+                    type: 'line',
+                    data: {
+                        labels: appData.seasonality.labels,
+                        datasets: [
+                            {
+                                label: 'Occupazione Media (%)',
+                                data: appData.seasonality.occupancy,
+                                borderColor: chartColors.primary,
+                                backgroundColor: 'rgba(2, 132, 199, 0.1)',
+                                yAxisID: 'y1',
+                                tension: 0.4,
+                                fill: true
+                            },
+                            {
+                                label: 'Arrivi Stimati',
+                                data: appData.seasonality.arrivals,
+                                borderColor: chartColors.secondary,
+                                borderDash: [5, 5],
+                                yAxisID: 'y2',
+                                tension: 0.4
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: { legend: { position: 'top' } },
+                        scales: {
+                            y1: { type: 'linear', position: 'left', min: 0, max: 100 },
+                            y2: { type: 'linear', position: 'right', grid: { drawOnChartArea: false } }
+                        }
+                    }
+                });
+            }
+
+            if (tabId === 'mercato') {
+                createChart('originsChart', {
+                    type: 'doughnut',
+                    data: {
+                        labels: appData.origins.labels,
+                        datasets: [{
+                            data: appData.origins.data,
+                            backgroundColor: [chartColors.primary, '#0ea5e9', '#38bdf8', chartColors.secondary, '#fcd34d', chartColors.gray],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '65%',
+                        plugins: { legend: { position: 'right' } }
+                    }
+                });
+
+                createChart('supplyChart', {
+                    type: 'bar',
+                    data: {
+                        labels: appData.supply.labels,
+                        datasets: [{
+                            label: '% Quota di Mercato',
+                            data: appData.supply.data,
+                            backgroundColor: chartColors.tertiary,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y', // Horizontal bar chart
+                        plugins: { legend: { display: false } },
+                        scales: { x: { min: 0, max: 100 } }
+                    }
+                });
+            }
+
+            if (tabId === 'competitiva') {
+                updateCompetitiveCharts(); // Initializes with current select value
+            }
+        }
+
+        // Logic for Interactive Competitive Charts
+        function updateCompetitiveCharts() {
+            const selectedType = document.getElementById('propertyTypeSelector').value;
+            const dataTarget = appData.competitive[selectedType];
+
+            createChart('dynamicPriceChart', {
+                type: 'bar',
+                data: {
+                    labels: seasonsLabels,
+                    datasets: [{
+                        label: 'Prezzo Medio Notte (€)',
+                        data: dataTarget.price,
+                        backgroundColor: chartColors.primary,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            createChart('dynamicOccChart', {
+                type: 'bar',
+                data: {
+                    labels: seasonsLabels,
+                    datasets: [{
+                        label: 'Occupazione (%)',
+                        data: dataTarget.occ,
+                        backgroundColor: chartColors.secondary,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { min: 0, max: 100 } }
+                }
+            });
+        }
+
+        // Event listener for dropdown change
+        document.getElementById('propertyTypeSelector').addEventListener('change', updateCompetitiveCharts);
+
+        // Initialize first view
+        window.onload = () => {
+            renderChartsForTab('cruscotto');
+        };
+
+    </script>
+</body>
+</html>
